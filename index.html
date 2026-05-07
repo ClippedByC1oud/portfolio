@@ -1,0 +1,542 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>My Creations</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,700;0,900;1,400&family=DM+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  :root {
+    --bg: #0a0a0a;
+    --surface: #111111;
+    --border: #2a2a2a;
+    --accent: #e8c87d;
+    --accent2: #c9a84c;
+    --text: #f0ece4;
+    --muted: #888;
+    --danger: #e05c5c;
+    --success: #5cba7a;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: var(--bg); color: var(--text); font-family: 'DM Mono', monospace; min-height: 100vh; }
+
+  /* ── TOPBAR ── */
+  #topbar {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 100;
+    display: flex; align-items: center; padding: 0 2rem; height: 56px;
+    background: rgba(10,10,10,0.92); backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border); gap: 1rem;
+  }
+  #login-btn {
+    background: none; border: 1px solid var(--border); color: var(--muted);
+    font-family: 'DM Mono', monospace; font-size: 0.7rem; letter-spacing: 0.1em;
+    padding: 6px 14px; cursor: pointer; transition: all 0.2s; text-transform: uppercase;
+  }
+  #login-btn:hover { border-color: var(--accent); color: var(--accent); }
+  #login-btn.active { border-color: var(--accent); color: var(--accent); background: rgba(232,200,125,0.08); }
+  #admin-status { font-size: 0.65rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--success); opacity: 0; transition: opacity 0.3s; }
+  #admin-status.visible { opacity: 1; }
+  .topbar-spacer { flex: 1; }
+  #site-title-bar { font-family: 'Playfair Display', serif; font-size: 1.1rem; font-style: italic; }
+
+  /* ── LOGIN MODAL ── */
+  #modal-overlay {
+    display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.75);
+    z-index: 200; align-items: center; justify-content: center; backdrop-filter: blur(4px);
+  }
+  #modal-overlay.open { display: flex; }
+  #login-modal { background: var(--surface); border: 1px solid var(--border); padding: 2.5rem; width: 340px; animation: slideUp 0.25s ease; }
+  @keyframes slideUp { from{transform:translateY(20px);opacity:0} to{transform:translateY(0);opacity:1} }
+  .modal-title { font-family: 'Playfair Display', serif; font-size: 1.5rem; margin-bottom: 0.3rem; }
+  .modal-sub { font-size: 0.65rem; color: var(--muted); letter-spacing: 0.1em; text-transform: uppercase; margin-bottom: 2rem; }
+  .field { margin-bottom: 1.2rem; }
+  .field label { display: block; font-size: 0.65rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); margin-bottom: 0.5rem; }
+  .field input { width: 100%; background: var(--bg); border: 1px solid var(--border); color: var(--text); font-family: 'DM Mono', monospace; font-size: 0.85rem; padding: 10px 12px; outline: none; transition: border-color 0.2s; }
+  .field input:focus { border-color: var(--accent); }
+  #login-error { font-size: 0.7rem; color: var(--danger); margin-bottom: 1rem; min-height: 1rem; }
+
+  /* ── ADMIN PANEL ── */
+  #admin-panel {
+    display: none; position: fixed; top: 56px; left: 0; right: 0; z-index: 90;
+    background: var(--surface); border-bottom: 1px solid var(--accent); padding: 1.5rem 2rem;
+    animation: slideDown 0.3s ease;
+  }
+  @keyframes slideDown { from{transform:translateY(-10px);opacity:0} to{transform:translateY(0);opacity:1} }
+  #admin-panel.open { display: block; }
+  .admin-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 1.5rem; max-width: 960px; }
+  .admin-section h3 { font-size: 0.65rem; letter-spacing: 0.15em; text-transform: uppercase; color: var(--accent); margin-bottom: 1rem; padding-bottom: 0.5rem; border-bottom: 1px solid var(--border); }
+  .admin-section input[type="text"],
+  .admin-section input[type="password"],
+  .admin-section textarea {
+    width: 100%; background: var(--bg); border: 1px solid var(--border); color: var(--text);
+    font-family: 'DM Mono', monospace; font-size: 0.8rem; padding: 8px 10px; outline: none;
+    resize: vertical; transition: border-color 0.2s; margin-bottom: 0.6rem;
+  }
+  .admin-section input:focus, .admin-section textarea:focus { border-color: var(--accent); }
+  .admin-section textarea { min-height: 60px; }
+  #upload-zone {
+    border: 1px dashed var(--border); padding: 1.5rem; text-align: center; cursor: pointer;
+    transition: border-color 0.2s, background 0.2s; font-size: 0.7rem; color: var(--muted); letter-spacing: 0.05em;
+  }
+  #upload-zone:hover, #upload-zone.drag-over { border-color: var(--accent); background: rgba(232,200,125,0.04); color: var(--accent); }
+  #upload-zone input { display: none; }
+  .admin-row { display: flex; gap: 0.5rem; margin-top: 0.5rem; }
+  .upload-progress { width: 100%; height: 2px; background: var(--border); margin-top: 8px; overflow: hidden; display: none; }
+  .upload-progress.active { display: block; }
+  .upload-progress-bar { height: 100%; background: var(--accent); transition: width 0.3s; }
+
+  /* ── BUTTONS ── */
+  .btn-primary {
+    background: var(--accent); color: #1a1400; border: none; font-family: 'DM Mono', monospace;
+    font-size: 0.75rem; font-weight: 500; letter-spacing: 0.12em; text-transform: uppercase;
+    padding: 12px; cursor: pointer; transition: background 0.2s; width: 100%;
+  }
+  .btn-primary:hover { background: var(--accent2); }
+  .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
+  .btn-ghost {
+    background: none; border: 1px solid var(--border); color: var(--muted); font-family: 'DM Mono', monospace;
+    font-size: 0.7rem; letter-spacing: 0.1em; text-transform: uppercase; padding: 8px 16px;
+    cursor: pointer; transition: all 0.2s; white-space: nowrap;
+  }
+  .btn-ghost:hover { border-color: var(--text); color: var(--text); }
+
+  /* ── HERO ── */
+  #hero {
+    padding-top: 56px; min-height: 100vh; display: flex; flex-direction: column;
+    justify-content: center; align-items: flex-start; padding-left: 8vw; padding-right: 8vw;
+    position: relative; overflow: hidden;
+  }
+  .hero-noise {
+    position: absolute; inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 512 512' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='512' height='512' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
+    background-size: 200px; pointer-events: none; opacity: 0.4;
+  }
+  .hero-line { position: absolute; top: 0; bottom: 0; right: 30%; width: 1px; background: linear-gradient(to bottom, transparent, var(--border) 30%, var(--border) 70%, transparent); }
+  .hero-eyebrow { font-size: 0.65rem; letter-spacing: 0.25em; text-transform: uppercase; color: var(--accent); margin-bottom: 1.5rem; position: relative; }
+  .hero-eyebrow::before { content:''; display: inline-block; width: 32px; height: 1px; background: var(--accent); vertical-align: middle; margin-right: 12px; }
+  #hero-heading { font-family: 'Playfair Display', serif; font-size: clamp(3rem,8vw,7rem); font-weight: 900; line-height: 0.95; margin-bottom: 2rem; max-width: 700px; }
+  #hero-sub { font-size: 0.85rem; color: var(--muted); max-width: 420px; line-height: 1.8; margin-bottom: 3rem; }
+  .scroll-hint { font-size: 0.6rem; letter-spacing: 0.2em; text-transform: uppercase; color: var(--border); display: flex; align-items: center; gap: 8px; }
+  .scroll-hint::after { content:''; width: 40px; height: 1px; background: var(--border); animation: pulse 2s infinite; }
+  @keyframes pulse { 0%,100%{opacity:.3} 50%{opacity:1} }
+
+  /* ── GALLERY ── */
+  #gallery-section { padding: 6rem 8vw; }
+  .section-header { display: flex; align-items: baseline; gap: 1.5rem; margin-bottom: 3rem; border-bottom: 1px solid var(--border); padding-bottom: 1rem; }
+  .section-label { font-size: 0.65rem; letter-spacing: 0.2em; text-transform: uppercase; color: var(--accent); }
+  #gallery-title { font-family: 'Playfair Display', serif; font-size: 2rem; font-weight: 700; }
+  #gallery-count { font-size: 0.7rem; color: var(--muted); margin-left: auto; }
+  #gallery-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px,1fr)); gap: 1.5px; }
+  .gallery-item { position: relative; aspect-ratio: 4/3; overflow: hidden; background: var(--surface); cursor: pointer; }
+  .gallery-item img { width: 100%; height: 100%; object-fit: cover; transition: transform 0.6s cubic-bezier(0.25,0.46,0.45,0.94); display: block; }
+  .gallery-item:hover img { transform: scale(1.05); }
+  .gallery-item-overlay { position: absolute; inset: 0; background: linear-gradient(to top, rgba(0,0,0,0.85) 0%, transparent 50%); opacity: 0; transition: opacity 0.3s; display: flex; flex-direction: column; justify-content: flex-end; padding: 1.2rem; }
+  .gallery-item:hover .gallery-item-overlay { opacity: 1; }
+  .gallery-item-title { font-family: 'Playfair Display', serif; font-size: 1rem; margin-bottom: 0.2rem; }
+  .gallery-item-desc { font-size: 0.65rem; color: var(--muted); letter-spacing: 0.05em; }
+  .gallery-item-delete { position: absolute; top: 8px; right: 8px; background: rgba(224,92,92,0.9); border: none; color: white; font-size: 0.65rem; padding: 5px 10px; cursor: pointer; display: none; font-family: 'DM Mono', monospace; letter-spacing: 0.05em; text-transform: uppercase; }
+  body.admin-mode .gallery-item-delete { display: block; }
+  #empty-state { grid-column: 1/-1; text-align: center; padding: 6rem 2rem; border: 1px dashed var(--border); }
+  #empty-state p { font-size: 0.75rem; color: var(--muted); letter-spacing: 0.1em; line-height: 2; }
+  #empty-state .big-icon { font-size: 3rem; opacity: 0.2; margin-bottom: 1rem; }
+
+  /* ── SKELETON LOADER ── */
+  .skeleton { background: linear-gradient(90deg, var(--surface) 25%, var(--border) 50%, var(--surface) 75%); background-size: 200% 100%; animation: shimmer 1.5s infinite; aspect-ratio: 4/3; }
+  @keyframes shimmer { 0%{background-position:200% 0} 100%{background-position:-200% 0} }
+
+  /* ── LIGHTBOX ── */
+  #lightbox { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.94); z-index: 300; align-items: center; justify-content: center; flex-direction: column; }
+  #lightbox.open { display: flex; }
+  #lightbox img { max-width: 88vw; max-height: 80vh; object-fit: contain; box-shadow: 0 30px 80px rgba(0,0,0,0.8); }
+  #lightbox-caption { margin-top: 1.2rem; text-align: center; }
+  #lightbox-caption h3 { font-family: 'Playfair Display', serif; font-size: 1.2rem; margin-bottom: 0.3rem; }
+  #lightbox-caption p { font-size: 0.7rem; color: var(--muted); }
+  #lightbox-close { position: absolute; top: 1.5rem; right: 2rem; background: none; border: none; color: var(--muted); font-size: 1.5rem; cursor: pointer; transition: color 0.2s; }
+  #lightbox-close:hover { color: var(--text); }
+
+  footer { border-top: 1px solid var(--border); padding: 2rem 8vw; display: flex; justify-content: space-between; align-items: center; font-size: 0.65rem; color: var(--muted); letter-spacing: 0.1em; }
+
+  /* ── TOAST ── */
+  #toast { position: fixed; bottom: 2rem; right: 2rem; background: var(--surface); border: 1px solid var(--accent); color: var(--accent); font-size: 0.7rem; letter-spacing: 0.1em; text-transform: uppercase; padding: 12px 20px; z-index: 400; transform: translateY(80px); opacity: 0; transition: all 0.35s cubic-bezier(0.34,1.56,0.64,1); pointer-events: none; }
+  #toast.show { transform: translateY(0); opacity: 1; }
+
+  @media(max-width:700px){ .admin-grid{grid-template-columns:1fr} #hero-heading{font-size:2.8rem} }
+</style>
+</head>
+<body>
+
+<!-- TOPBAR -->
+<div id="topbar">
+  <button id="login-btn" onclick="openLoginModal()">⬡ Admin</button>
+  <span id="admin-status">✦ Editing Mode Active</span>
+  <span class="topbar-spacer"></span>
+  <span id="site-title-bar">My Creations</span>
+</div>
+
+<!-- ADMIN PANEL -->
+<div id="admin-panel">
+  <div class="admin-grid">
+
+    <div class="admin-section">
+      <h3>✦ Site Identity</h3>
+      <label style="font-size:.6rem;letter-spacing:.1em;color:var(--muted);text-transform:uppercase;display:block;margin-bottom:4px">Your Name / Site Title</label>
+      <input type="text" id="edit-name" placeholder="e.g. Alex Morgan" oninput="liveUpdate()">
+      <label style="font-size:.6rem;letter-spacing:.1em;color:var(--muted);text-transform:uppercase;display:block;margin-bottom:4px;margin-top:6px">Hero Heading</label>
+      <input type="text" id="edit-heading" placeholder="e.g. Creative Works" oninput="liveUpdate()">
+      <label style="font-size:.6rem;letter-spacing:.1em;color:var(--muted);text-transform:uppercase;display:block;margin-bottom:4px;margin-top:6px">Short Bio</label>
+      <textarea id="edit-bio" placeholder="A short description about you..." oninput="liveUpdate()"></textarea>
+      <div class="admin-row">
+        <button class="btn-primary" id="save-btn" onclick="saveContent()">Save Changes</button>
+      </div>
+    </div>
+
+    <div class="admin-section">
+      <h3>⬆ Upload Creation</h3>
+      <div id="upload-zone" onclick="document.getElementById('file-input').click()"
+        ondragover="event.preventDefault();this.classList.add('drag-over')"
+        ondragleave="this.classList.remove('drag-over')"
+        ondrop="handleDrop(event)">
+        <div style="font-size:1.5rem;margin-bottom:8px;opacity:0.5">◈</div>
+        Drop image here or click to browse<br>
+        <span style="font-size:.6rem;opacity:.6">JPG · PNG · GIF · WEBP</span>
+        <input type="file" id="file-input" accept="image/*" multiple onchange="handleFiles(this.files)">
+      </div>
+      <div class="upload-progress" id="upload-progress">
+        <div class="upload-progress-bar" id="upload-bar" style="width:0%"></div>
+      </div>
+      <input type="text" id="upload-title" placeholder="Title for this piece" style="margin-top:.8rem">
+      <input type="text" id="upload-desc" placeholder="Short description (optional)">
+      <div id="upload-status" style="font-size:.65rem;color:var(--muted);margin-top:.3rem;min-height:1rem"></div>
+    </div>
+
+    <div class="admin-section">
+      <h3>⚙ Settings</h3>
+      <label style="font-size:.6rem;letter-spacing:.1em;color:var(--muted);text-transform:uppercase;display:block;margin-bottom:4px">Change Username</label>
+      <input type="text" id="new-username" placeholder="New username">
+      <label style="font-size:.6rem;letter-spacing:.1em;color:var(--muted);text-transform:uppercase;display:block;margin-bottom:4px;margin-top:6px">Change Password</label>
+      <input type="password" id="new-password" placeholder="New password">
+      <div class="admin-row" style="margin-top:.5rem">
+        <button class="btn-primary" onclick="saveCredentials()" style="background:var(--success);color:#001a0a">Update Login</button>
+        <button class="btn-ghost" onclick="logOut()">Log Out</button>
+      </div>
+      <div id="cred-msg" style="font-size:.65rem;margin-top:.5rem;color:var(--muted)"></div>
+    </div>
+
+  </div>
+</div>
+
+<!-- LOGIN MODAL -->
+<div id="modal-overlay" onclick="closeOnOverlay(event)">
+  <div id="login-modal">
+    <div class="modal-title">Admin Login</div>
+    <div class="modal-sub">Only you can edit this site</div>
+    <div class="field">
+      <label>Username</label>
+      <input type="text" id="input-user" placeholder="admin" onkeydown="if(event.key==='Enter')tryLogin()">
+    </div>
+    <div class="field">
+      <label>Password</label>
+      <input type="password" id="input-pass" placeholder="••••••••" onkeydown="if(event.key==='Enter')tryLogin()">
+    </div>
+    <div id="login-error"></div>
+    <button class="btn-primary" onclick="tryLogin()">Sign In →</button>
+  </div>
+</div>
+
+<!-- LIGHTBOX -->
+<div id="lightbox" onclick="closeLightbox()">
+  <button id="lightbox-close" onclick="closeLightbox()">✕</button>
+  <img id="lightbox-img" src="" alt="">
+  <div id="lightbox-caption">
+    <h3 id="lightbox-title"></h3>
+    <p id="lightbox-desc"></p>
+  </div>
+</div>
+
+<!-- HERO -->
+<section id="hero">
+  <div class="hero-noise"></div>
+  <div class="hero-line"></div>
+  <div class="hero-eyebrow">Portfolio</div>
+  <h1 id="hero-heading">My<br><em>Creations</em></h1>
+  <p id="hero-sub">Welcome to my portfolio.</p>
+  <div class="scroll-hint">Scroll to explore</div>
+</section>
+
+<!-- GALLERY -->
+<section id="gallery-section">
+  <div class="section-header">
+    <span class="section-label">Gallery</span>
+    <h2 id="gallery-title">Works</h2>
+    <span id="gallery-count"></span>
+  </div>
+  <div id="gallery-grid">
+    <div class="skeleton"></div>
+    <div class="skeleton"></div>
+    <div class="skeleton"></div>
+  </div>
+</section>
+
+<footer>
+  <span id="footer-name">My Creations</span>
+  <span>Powered by Supabase · GitHub Pages</span>
+</footer>
+
+<div id="toast"></div>
+
+<script>
+// ── SUPABASE ──
+const SUPABASE_URL = 'https://qvqjvjanslfoutvfbaqz.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_dI1PC5AEtbgqEHSYyuuoKg_MxVADFC4';
+const { createClient } = supabase;
+const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
+const BUCKET = 'creations';
+
+// ── LOCAL CREDS (password gate is client-side only) ──
+let creds   = JSON.parse(localStorage.getItem('site_creds')) || { user: 'admin', pass: 'password123' };
+let loggedIn = false;
+let galleryItems = [];
+
+// ── BOOT ──
+async function init() {
+  await loadSettings();
+  await loadGallery();
+}
+
+// ── LOAD SETTINGS FROM SUPABASE ──
+async function loadSettings() {
+  const { data, error } = await sb.from('site_settings').select('*').eq('id', 1).single();
+  if (error || !data) return;
+  applySettings(data);
+}
+
+function applySettings(d) {
+  document.getElementById('hero-heading').innerHTML = (d.heading || 'My Creations').replace(/\n/g,'<br>');
+  document.getElementById('hero-sub').textContent   = d.bio || 'Welcome to my portfolio.';
+  document.getElementById('site-title-bar').textContent = d.name || 'My Creations';
+  document.getElementById('footer-name').textContent    = d.name || 'My Creations';
+  document.getElementById('gallery-title').textContent  = d.name ? d.name + "'s Work" : 'Works';
+  document.title = d.name || 'My Creations';
+  // pre-fill admin fields if open
+  if (loggedIn) {
+    document.getElementById('edit-name').value    = d.name    || '';
+    document.getElementById('edit-heading').value = d.heading || '';
+    document.getElementById('edit-bio').value     = d.bio     || '';
+  }
+}
+
+// ── LOAD GALLERY FROM SUPABASE ──
+async function loadGallery() {
+  const { data, error } = await sb
+    .from('gallery_items')
+    .select('*')
+    .order('created_at', { ascending: false });
+
+  if (error) {
+    document.getElementById('gallery-grid').innerHTML =
+      `<div id="empty-state"><div class="big-icon">⚠</div><p>Could not load gallery.<br>Check your Supabase setup.</p></div>`;
+    return;
+  }
+  galleryItems = data || [];
+  renderGallery();
+}
+
+function renderGallery() {
+  const grid  = document.getElementById('gallery-grid');
+  const items = galleryItems;
+  const count = document.getElementById('gallery-count');
+  count.textContent = items.length + ' piece' + (items.length !== 1 ? 's' : '');
+
+  if (!items.length) {
+    grid.innerHTML = `<div id="empty-state"><div class="big-icon">◈</div><p>No creations yet.<br>Log in as admin and upload your first piece.</p></div>`;
+    return;
+  }
+
+  grid.innerHTML = items.map((item, i) => `
+    <div class="gallery-item" onclick="openLightbox(${i})">
+      <img src="${item.image_url}" alt="${item.title || ''}" loading="lazy">
+      <div class="gallery-item-overlay">
+        <div class="gallery-item-title">${item.title || 'Untitled'}</div>
+        <div class="gallery-item-desc">${item.description || ''}</div>
+      </div>
+      <button class="gallery-item-delete" onclick="event.stopPropagation();deleteItem('${item.id}','${item.storage_path}')">✕ Remove</button>
+    </div>
+  `).join('');
+}
+
+// ── LOGIN ──
+function openLoginModal() {
+  if (loggedIn) { document.getElementById('admin-panel').classList.toggle('open'); return; }
+  document.getElementById('modal-overlay').classList.add('open');
+  setTimeout(() => document.getElementById('input-user').focus(), 50);
+  document.getElementById('login-error').textContent = '';
+}
+
+function closeOnOverlay(e) {
+  if (e.target === document.getElementById('modal-overlay'))
+    document.getElementById('modal-overlay').classList.remove('open');
+}
+
+function tryLogin() {
+  const u = document.getElementById('input-user').value.trim();
+  const p = document.getElementById('input-pass').value;
+  if (u === creds.user && p === creds.pass) {
+    loggedIn = true;
+    document.getElementById('modal-overlay').classList.remove('open');
+    document.getElementById('login-btn').classList.add('active');
+    document.getElementById('login-btn').textContent = '⬡ Editing';
+    document.getElementById('admin-status').classList.add('visible');
+    document.body.classList.add('admin-mode');
+    document.getElementById('admin-panel').classList.add('open');
+    loadSettings(); // populate fields
+    showToast('Welcome back ✦');
+  } else {
+    document.getElementById('login-error').textContent = 'Incorrect username or password.';
+    document.getElementById('input-pass').value = '';
+  }
+}
+
+function logOut() {
+  loggedIn = false;
+  document.getElementById('login-btn').classList.remove('active');
+  document.getElementById('login-btn').textContent = '⬡ Admin';
+  document.getElementById('admin-status').classList.remove('visible');
+  document.body.classList.remove('admin-mode');
+  document.getElementById('admin-panel').classList.remove('open');
+  document.getElementById('input-user').value = '';
+  document.getElementById('input-pass').value = '';
+  showToast('Logged out');
+}
+
+// ── LIVE PREVIEW ──
+function liveUpdate() {
+  const n = document.getElementById('edit-name').value;
+  const h = document.getElementById('edit-heading').value;
+  const b = document.getElementById('edit-bio').value;
+  document.getElementById('site-title-bar').textContent = n || 'My Creations';
+  document.getElementById('hero-heading').innerHTML = (h || 'My Creations').replace(/\n/g,'<br>');
+  document.getElementById('hero-sub').textContent   = b || 'Welcome to my portfolio.';
+  document.getElementById('footer-name').textContent = n || 'My Creations';
+}
+
+// ── SAVE SETTINGS TO SUPABASE ──
+async function saveContent() {
+  const btn = document.getElementById('save-btn');
+  btn.textContent = 'Saving…'; btn.disabled = true;
+  const payload = {
+    id: 1,
+    name:    document.getElementById('edit-name').value,
+    heading: document.getElementById('edit-heading').value,
+    bio:     document.getElementById('edit-bio').value,
+  };
+  const { error } = await sb.from('site_settings').upsert(payload);
+  btn.textContent = 'Save Changes'; btn.disabled = false;
+  if (error) { showToast('Error: ' + error.message); return; }
+  showToast('Site updated ✦');
+}
+
+// ── CREDENTIALS ──
+function saveCredentials() {
+  const nu  = document.getElementById('new-username').value.trim();
+  const np  = document.getElementById('new-password').value;
+  const msg = document.getElementById('cred-msg');
+  if (!nu || !np) { msg.textContent = 'Fill in both fields.'; return; }
+  creds = { user: nu, pass: np };
+  localStorage.setItem('site_creds', JSON.stringify(creds));
+  document.getElementById('new-username').value = '';
+  document.getElementById('new-password').value = '';
+  msg.style.color = 'var(--success)';
+  msg.textContent = 'Credentials updated!';
+  setTimeout(() => msg.textContent = '', 3000);
+  showToast('Login updated ✦');
+}
+
+// ── UPLOAD ──
+function handleDrop(e) {
+  e.preventDefault();
+  document.getElementById('upload-zone').classList.remove('drag-over');
+  handleFiles(e.dataTransfer.files);
+}
+
+async function handleFiles(files) {
+  const fileArr = [...files].filter(f => f.type.startsWith('image/'));
+  if (!fileArr.length) return;
+
+  const progress = document.getElementById('upload-progress');
+  const bar      = document.getElementById('upload-bar');
+  const status   = document.getElementById('upload-status');
+
+  for (const file of fileArr) {
+    progress.classList.add('active');
+    bar.style.width = '20%';
+    status.textContent = 'Uploading ' + file.name + '…';
+
+    const ext  = file.name.split('.').pop();
+    const path = `${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
+
+    bar.style.width = '50%';
+    const { error: upErr } = await sb.storage.from(BUCKET).upload(path, file, { cacheControl: '3600', upsert: false });
+    if (upErr) { showToast('Upload failed: ' + upErr.message); status.textContent = ''; progress.classList.remove('active'); return; }
+
+    bar.style.width = '80%';
+    const { data: { publicUrl } } = sb.storage.from(BUCKET).getPublicUrl(path);
+
+    const title = document.getElementById('upload-title').value || file.name.replace(/\.[^.]+$/, '');
+    const desc  = document.getElementById('upload-desc').value;
+
+    const { error: dbErr } = await sb.from('gallery_items').insert({ title, description: desc, image_url: publicUrl, storage_path: path });
+    if (dbErr) { showToast('DB error: ' + dbErr.message); status.textContent = ''; progress.classList.remove('active'); return; }
+
+    bar.style.width = '100%';
+    document.getElementById('upload-title').value = '';
+    document.getElementById('upload-desc').value  = '';
+    document.getElementById('file-input').value   = '';
+
+    await loadGallery();
+    showToast('Uploaded: ' + title);
+    status.textContent = '';
+    setTimeout(() => { progress.classList.remove('active'); bar.style.width = '0%'; }, 400);
+  }
+}
+
+// ── DELETE ──
+async function deleteItem(id, storagePath) {
+  if (!confirm('Remove this piece?')) return;
+  await sb.storage.from(BUCKET).remove([storagePath]);
+  await sb.from('gallery_items').delete().eq('id', id);
+  await loadGallery();
+  showToast('Removed');
+}
+
+// ── LIGHTBOX ──
+function openLightbox(i) {
+  const item = galleryItems[i];
+  document.getElementById('lightbox-img').src            = item.image_url;
+  document.getElementById('lightbox-title').textContent  = item.title || 'Untitled';
+  document.getElementById('lightbox-desc').textContent   = item.description || '';
+  document.getElementById('lightbox').classList.add('open');
+  document.body.style.overflow = 'hidden';
+}
+function closeLightbox() {
+  document.getElementById('lightbox').classList.remove('open');
+  document.body.style.overflow = '';
+}
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { closeLightbox(); document.getElementById('modal-overlay').classList.remove('open'); }
+});
+
+// ── TOAST ──
+let toastTimer;
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 2500);
+}
+
+init();
+</script>
+</body>
+</html>
